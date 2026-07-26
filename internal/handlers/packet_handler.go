@@ -20,7 +20,6 @@ type PacketPayload struct {
 }
 
 type PacketHandler struct {
-	context context.Context
 	redis *redis.Client
 	timeBuffer *timebuffer.TimeBuffer
 }
@@ -30,16 +29,15 @@ type PacketDependencies struct {
 	TimeBuffer *timebuffer.TimeBuffer
 }
 
-func NewPacketHandler(ctx context.Context, Dependencies PacketDependencies) *PacketHandler {
+func NewPacketHandler(Dependencies PacketDependencies) *PacketHandler {
 	return &PacketHandler{
-		context: ctx,
 		redis: Dependencies.Redis,
 		timeBuffer: Dependencies.TimeBuffer,
 	}
 }
 
-func (h *PacketHandler) Handle(packet *transport.Packet) {
-	defer transport.BufferPool.Put(packet.Buffer)
+func (h *PacketHandler) Handle(ctx context.Context, packet *transport.Packet) {
+	defer transport.BufferPool.Put(packet.DataBuffer)
 
 	var packetPayload PacketPayload
 
@@ -50,10 +48,10 @@ func (h *PacketHandler) Handle(packet *transport.Packet) {
 	}
 
 	if h.timeBuffer.IsValid(packetPayload.DeviceID, packetPayload.Timestamp) {
-		h.updateRedisCache(packetPayload, packet)
+		h.updateRedisCache(ctx, packetPayload, packet)
 	}
 }
 
-func (h *PacketHandler) updateRedisCache(packetPayload PacketPayload, packetJson *transport.Packet) {
-	h.redis.HSet(h.context, "fleet:latest_states", packetPayload.DeviceID, packetJson.Data)
+func (h *PacketHandler) updateRedisCache(ctx context.Context, packetPayload PacketPayload, packetJson *transport.Packet) {
+	h.redis.HSet(ctx, "fleet:latest_states", packetPayload.DeviceID, packetJson.Data)
 }

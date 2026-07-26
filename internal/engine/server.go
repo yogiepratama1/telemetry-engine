@@ -33,15 +33,15 @@ func (s *Server) Start(ctx context.Context) error {
 		return err
 	}
 
-	packetHandler := handlers.NewPacketHandler(ctx, handlers.PacketDependencies{
+	packetHandler := handlers.NewPacketHandler(handlers.PacketDependencies{
 		Redis: s.redis,
-		TimeBuffer: timebuffer.NewTimeBuffer(),
+		TimeBuffer: timebuffer.NewTimeBuffer(ctx, s.redis),
 	})
 
 	for i := 1; i <= s.config.WorkerPoolSize; i++ {
 		go func() {
 			for packet := range s.transport.IncomingPackets {
-				packetHandler.Handle(&packet)
+				packetHandler.Handle(ctx, &packet)
 			}
 		}()
 	}

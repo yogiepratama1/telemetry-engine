@@ -14,7 +14,11 @@ const CHANNEL_CAPACITY = 10000 // 10.000
 type Packet struct {
 	Addr *net.UDPAddr
 	Data []byte
-	Buffer *[]byte
+	DataBuffer *DataBuffer
+}
+
+type DataBuffer struct {
+	Buffer []byte
 }
 
 type UDPTransport struct {
@@ -25,8 +29,9 @@ type UDPTransport struct {
 
 var BufferPool = sync.Pool{
 	New: func() interface{} {
-		b := make([]byte, BUFFER_SIZE)
-		return &b 
+		return &DataBuffer{
+			Buffer: make([]byte, BUFFER_SIZE),
+		}
 	},
 }
 
@@ -60,8 +65,8 @@ func (t *UDPTransport) Start(ctx context.Context) error {
 		defer close(t.IncomingPackets)
 
 		for {
-			buffPtr := BufferPool.Get().(*[]byte)
-			buff := *buffPtr
+			buffPtr := BufferPool.Get().(*DataBuffer)
+			buff := buffPtr.Buffer
 
 			n, addr, err := t.conn.ReadFromUDP(buff)
 			if err != nil {
@@ -77,7 +82,7 @@ func (t *UDPTransport) Start(ctx context.Context) error {
 			t.IncomingPackets <- Packet{
 				Addr: addr,
 				Data: buff[:n],
-				Buffer: buffPtr,
+				DataBuffer: buffPtr,
 			}
 		}
 	}()
