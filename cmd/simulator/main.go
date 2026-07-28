@@ -148,7 +148,7 @@ func main() {
 			log.Println("---------------------------------------------------------")
 			log.Printf("Allocated Memory   : %.2f MB", float64(m.Alloc)/1024/1024)
 			log.Printf("Total Allocations  : %.2f MB", float64(m.TotalAlloc)/1024/1024)
-			log.Printf("Active Goroutines  : %d", runtime.NumGoroutine())
+			log.Printf("CPU Cores Used     : 1 (Single-threaded)")
 			log.Println("=========================================================")
 			return
 
