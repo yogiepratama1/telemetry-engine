@@ -46,7 +46,11 @@ This project was built with a strong focus on high throughput, zero-allocation n
    go run ./cmd/simulator/main.go --rps=10000 --duration=10s --delayed-rate=5 --junk-rate=2
    ```
 
-   The simulator features an advanced test harness that can inject network anomalies (`--delayed-rate` for out-of-order packets and `--junk-rate` for malformed payloads) to stress-test the engine's resilience. It also provides a detailed final report showing actual RPS achieved, memory allocations, and CPU usage.
+   The simulator features an advanced test harness to stress-test the engine's resilience by intentionally injecting network anomalies:
+   - **`--delayed-rate` (Out-of-Order Packets)**: Simulates unreliable networks (like a truck driving through a tunnel) by sending telemetry data with stale timestamps from the past. The engine intelligently rejects these to ensure time always moves forward.
+   - **`--junk-rate` (Malformed Payloads)**: Injects corrupted JSON or random raw bytes to test the engine's error-handling and ensure it doesn't crash or leak memory when parsing bad data.
+   
+   Upon completion, the simulator provides a detailed final report showing actual RPS achieved, total packets sent, memory allocations, and CPU usage.
 
 ## Tech Stack
 - Go (Golang)
