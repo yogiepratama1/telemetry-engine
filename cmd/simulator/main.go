@@ -36,14 +36,14 @@ type TruckState struct {
 
 func main() {
 	targetHost := flag.String("target", "127.0.0.1:8080", "Target UDP server address")
-	numTrucks := flag.Int("trucks", 10, "Number of trucks to simulate")
+	numTrucks := flag.Int("trucks", 10000, "Number of trucks to simulate")
 	sendInterval := flag.Duration("interval", 100*time.Millisecond, "Interval between batch sends")
 	outOfOrderRate := flag.Int("out-of-order-rate", 5, "Percentage (0-100) of out-of-order timestamp packets")
 	junkRate := flag.Int("junk-rate", 2, "Percentage (0-100) of corrupted/junk packets")
 	flag.Parse()
 
 	log.Printf("=========================================================")
-	log.Printf("🚚 Dynamic Fleet Telemetry Load Generator Starting")
+	log.Printf("Telemetry Load Generator Starting")
 	log.Printf("Target Server    : %s", *targetHost)
 	log.Printf("Fleet Size       : %d trucks", *numTrucks)
 	log.Printf("Send Interval    : %v", *sendInterval)
