@@ -12,18 +12,9 @@ import (
 	"os/signal"
 	"runtime"
 	"syscall"
+	"telemetry-engine/internal/domain"
 	"time"
 )
-
-// TelemetryPayload defines the data contract sent by each IoT truck device.
-type TelemetryPayload struct {
-	DeviceID   string  `json:"device_id"`
-	Timestamp  int64   `json:"timestamp"`
-	Lat        float64 `json:"lat"`
-	Long       float64 `json:"long"`
-	Speed      float64 `json:"speed"`
-	EngineTemp int     `json:"engine_temp"`
-}
 
 // TruckState tracks the continuous real-time movement and state of a simulated vehicle.
 type TruckState struct {
@@ -45,7 +36,7 @@ func main() {
 	flag.Parse()
 
 	log.Printf("=========================================================")
-	log.Printf("🚀 Telemetry Load Generator Starting")
+	log.Printf("Telemetry Simulator Starting")
 	log.Printf("Target Server    : %s", *targetHost)
 	log.Printf("Fleet Size       : %d trucks", *numTrucks)
 	log.Printf("Target RPS       : %d req/sec", *targetRPS)
@@ -91,7 +82,7 @@ func main() {
 	// If duration is specified, send a termination signal when time is up
 	if *duration > 0 {
 		time.AfterFunc(*duration, func() {
-			log.Printf("\n⏲️ Duration of %v reached. Shutting down...", *duration)
+			log.Printf("\nDuration of %v reached. Shutting down...", *duration)
 			sigChan <- syscall.SIGTERM
 		})
 	}
@@ -107,9 +98,6 @@ func main() {
 
 	ticker := time.NewTicker(tickInterval)
 	defer ticker.Stop()
-
-	statsTicker := time.NewTicker(2 * time.Second)
-	defer statsTicker.Stop()
 
 	var (
 		totalSent     uint64
@@ -138,7 +126,7 @@ func main() {
 			runtime.ReadMemStats(&m)
 
 			log.Println("\n=========================================================")
-			log.Println("🛑 Simulator Stopped - Final Summary")
+			log.Println("Simulator Summary")
 			log.Println("=========================================================")
 			log.Printf("Total Elapsed Time : %v", elapsed.Round(time.Millisecond))
 			log.Printf("Total Packets Sent : %d", totalSent)
@@ -151,11 +139,6 @@ func main() {
 			log.Printf("CPU Cores Used     : 1 (Single-threaded)")
 			log.Println("=========================================================")
 			return
-
-		case <-statsTicker.C:
-			sampleTruck := trucks[0]
-			log.Printf("[STATS] Sent: %d pkts | Delayed: %d | Junk: %d | Sample (%s): Lat=%.6f, Long=%.6f, Speed=%.1f km/h",
-				totalSent, delayedCnt, junkCnt, sampleTruck.ID, sampleTruck.Lat, sampleTruck.Long, sampleTruck.Speed)
 
 		case <-ticker.C:
 			for i := 0; i < batchSize; i++ {
@@ -205,7 +188,7 @@ func main() {
 						nowMs -= staleOffset
 					}
 
-					payload := TelemetryPayload{
+					payload := domain.TelemetryPayload{
 						DeviceID:   truck.ID,
 						Timestamp:  nowMs,
 						Lat:        truck.Lat,

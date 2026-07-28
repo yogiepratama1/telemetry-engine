@@ -4,20 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"telemetry-engine/internal/domain"
 	"telemetry-engine/internal/timebuffer"
 	"telemetry-engine/internal/transport"
 
 	"github.com/redis/go-redis/v9"
 )
-
-type PacketPayload struct {
-	DeviceID   string  `json:"device_id"`
-	Timestamp  int64   `json:"timestamp"`
-	Lat        float64 `json:"lat"`
-	Long       float64 `json:"long"`
-	Speed      float64 `json:"speed"`
-	EngineTemp int     `json:"engine_temp"`
-}
 
 type PacketHandler struct {
 	redis *redis.Client
@@ -39,19 +31,19 @@ func NewPacketHandler(Dependencies PacketDependencies) *PacketHandler {
 func (h *PacketHandler) Handle(ctx context.Context, packet *transport.Packet) {
 	defer transport.BufferPool.Put(packet.DataBuffer)
 
-	var packetPayload PacketPayload
+	var telemetryPayload domain.TelemetryPayload
 
-	err := json.Unmarshal(packet.Data, &packetPayload)
+	err := json.Unmarshal(packet.Data, &telemetryPayload)
 	if err != nil {
 		fmt.Println("Error decoding JSON", err)
 		return
 	}
 
-	if h.timeBuffer.IsValid(packetPayload.DeviceID, packetPayload.Timestamp) {
-		h.updateRedisCache(ctx, packetPayload, packet)
+	if h.timeBuffer.IsValid(telemetryPayload.DeviceID, telemetryPayload.Timestamp) {
+		h.updateRedisCache(ctx, telemetryPayload, packet)
 	}
 }
 
-func (h *PacketHandler) updateRedisCache(ctx context.Context, packetPayload PacketPayload, packetJson *transport.Packet) {
-	h.redis.HSet(ctx, "fleet:latest_states", packetPayload.DeviceID, packetJson.Data)
+func (h *PacketHandler) updateRedisCache(ctx context.Context, telemetryPayload domain.TelemetryPayload, packetJson *transport.Packet) {
+	h.redis.HSet(ctx, "fleet:latest_states", telemetryPayload.DeviceID, packetJson.Data)
 }
