@@ -40,7 +40,7 @@ func main() {
 	numTrucks := flag.Int("trucks", 10000, "Number of trucks to simulate")
 	targetRPS := flag.Int("rps", 1000, "Target Requests Per Second")
 	duration := flag.Duration("duration", 0, "How long to run before stopping (e.g., 10s, 1m). 0 runs indefinitely")
-	outOfOrderRate := flag.Int("out-of-order-rate", 5, "Percentage (0-100) of out-of-order timestamp packets")
+	delayedRate := flag.Int("delayed-rate", 5, "Percentage (0-100) of delayed timestamp packets")
 	junkRate := flag.Int("junk-rate", 2, "Percentage (0-100) of corrupted/junk packets")
 	flag.Parse()
 
@@ -54,7 +54,7 @@ func main() {
 	} else {
 		log.Printf("Duration         : Infinite")
 	}
-	log.Printf("Out-Of-Order Rate: %d%% | Junk Data Rate: %d%%", *outOfOrderRate, *junkRate)
+	log.Printf("Delayed Rate     : %d%% | Junk Data Rate: %d%%", *delayedRate, *junkRate)
 	log.Printf("=========================================================")
 
 	targetAddr, err := net.ResolveUDPAddr("udp", *targetHost)
@@ -113,7 +113,7 @@ func main() {
 
 	var (
 		totalSent     uint64
-		outOfOrderCnt uint64
+		delayedCnt    uint64
 		junkCnt       uint64
 		bytesSent     uint64
 		truckIndex    int
@@ -144,7 +144,7 @@ func main() {
 			log.Printf("Total Packets Sent : %d", totalSent)
 			log.Printf("Total Bytes Sent   : %d bytes (%.2f MB)", bytesSent, float64(bytesSent)/1024/1024)
 			log.Printf("Actual Avg RPS     : %.2f req/sec", actualRPS)
-			log.Printf("Anomalies injected : OOO: %d | Junk: %d", outOfOrderCnt, junkCnt)
+			log.Printf("Anomalies injected : Delayed: %d | Junk: %d", delayedCnt, junkCnt)
 			log.Println("---------------------------------------------------------")
 			log.Printf("Allocated Memory   : %.2f MB", float64(m.Alloc)/1024/1024)
 			log.Printf("Total Allocations  : %.2f MB", float64(m.TotalAlloc)/1024/1024)
@@ -154,8 +154,8 @@ func main() {
 
 		case <-statsTicker.C:
 			sampleTruck := trucks[0]
-			log.Printf("[STATS] Sent: %d pkts | OOO: %d | Junk: %d | Sample (%s): Lat=%.6f, Long=%.6f, Speed=%.1f km/h",
-				totalSent, outOfOrderCnt, junkCnt, sampleTruck.ID, sampleTruck.Lat, sampleTruck.Long, sampleTruck.Speed)
+			log.Printf("[STATS] Sent: %d pkts | Delayed: %d | Junk: %d | Sample (%s): Lat=%.6f, Long=%.6f, Speed=%.1f km/h",
+				totalSent, delayedCnt, junkCnt, sampleTruck.ID, sampleTruck.Lat, sampleTruck.Long, sampleTruck.Speed)
 
 		case <-ticker.C:
 			for i := 0; i < batchSize; i++ {
@@ -198,9 +198,9 @@ func main() {
 				} else {
 					nowMs := time.Now().UnixMilli()
 
-					// 2. Out-Of-Order Timestamp Simulation
-					if rand.Intn(100) < *outOfOrderRate {
-						outOfOrderCnt++
+					// 2. Delayed Timestamp Simulation
+					if rand.Intn(100) < *delayedRate {
+						delayedCnt++
 						staleOffset := int64(3000 + rand.Intn(7000))
 						nowMs -= staleOffset
 					}
