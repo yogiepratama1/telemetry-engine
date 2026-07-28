@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 )
@@ -37,16 +38,22 @@ type TruckState struct {
 func main() {
 	targetHost := flag.String("target", "127.0.0.1:8080", "Target UDP server address")
 	numTrucks := flag.Int("trucks", 10000, "Number of trucks to simulate")
-	sendInterval := flag.Duration("interval", 100*time.Millisecond, "Interval between batch sends")
+	targetRPS := flag.Int("rps", 1000, "Target Requests Per Second")
+	duration := flag.Duration("duration", 0, "How long to run before stopping (e.g., 10s, 1m). 0 runs indefinitely")
 	outOfOrderRate := flag.Int("out-of-order-rate", 5, "Percentage (0-100) of out-of-order timestamp packets")
 	junkRate := flag.Int("junk-rate", 2, "Percentage (0-100) of corrupted/junk packets")
 	flag.Parse()
 
 	log.Printf("=========================================================")
-	log.Printf("Telemetry Load Generator Starting")
+	log.Printf("🚀 Telemetry Load Generator Starting")
 	log.Printf("Target Server    : %s", *targetHost)
 	log.Printf("Fleet Size       : %d trucks", *numTrucks)
-	log.Printf("Send Interval    : %v", *sendInterval)
+	log.Printf("Target RPS       : %d req/sec", *targetRPS)
+	if *duration > 0 {
+		log.Printf("Duration         : %v", *duration)
+	} else {
+		log.Printf("Duration         : Infinite")
+	}
 	log.Printf("Out-Of-Order Rate: %d%% | Junk Data Rate: %d%%", *outOfOrderRate, *junkRate)
 	log.Printf("=========================================================")
 
@@ -81,7 +88,24 @@ func main() {
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 
-	ticker := time.NewTicker(*sendInterval)
+	// If duration is specified, send a termination signal when time is up
+	if *duration > 0 {
+		time.AfterFunc(*duration, func() {
+			log.Printf("\n⏲️ Duration of %v reached. Shutting down...", *duration)
+			sigChan <- syscall.SIGTERM
+		})
+	}
+
+	// Calculate batching interval
+	// To achieve target RPS smoothly, we send batches 10 times a second (100ms interval)
+	const ticksPerSecond = 10
+	tickInterval := time.Second / ticksPerSecond
+	batchSize := *targetRPS / ticksPerSecond
+	if batchSize == 0 {
+		batchSize = 1 // Ensure at least 1 packet per tick if RPS is very low
+	}
+
+	ticker := time.NewTicker(tickInterval)
 	defer ticker.Stop()
 
 	statsTicker := time.NewTicker(2 * time.Second)
@@ -92,31 +116,52 @@ func main() {
 		outOfOrderCnt uint64
 		junkCnt       uint64
 		bytesSent     uint64
+		truckIndex    int
 	)
 
+	startTime := time.Now()
 	log.Println("Simulator sending moving fleet UDP telemetry... Press Ctrl+C to stop.")
 
-	dtSeconds := sendInterval.Seconds()
+	dtSeconds := tickInterval.Seconds()
 
 	for {
 		select {
 		case <-sigChan:
-			log.Println("\nStopping simulator gracefully...")
-			log.Printf("Summary: Total Sent: %d | Out-Of-Order: %d | Junk Data: %d | Total Bytes: %d",
-				totalSent, outOfOrderCnt, junkCnt, bytesSent)
+			elapsed := time.Since(startTime)
+			elapsedSecs := elapsed.Seconds()
+			if elapsedSecs == 0 {
+				elapsedSecs = 1 // prevent division by zero
+			}
+			actualRPS := float64(totalSent) / elapsedSecs
+
+			var m runtime.MemStats
+			runtime.ReadMemStats(&m)
+
+			log.Println("\n=========================================================")
+			log.Println("🛑 Simulator Stopped - Final Summary")
+			log.Println("=========================================================")
+			log.Printf("Total Elapsed Time : %v", elapsed.Round(time.Millisecond))
+			log.Printf("Total Packets Sent : %d", totalSent)
+			log.Printf("Total Bytes Sent   : %d bytes (%.2f MB)", bytesSent, float64(bytesSent)/1024/1024)
+			log.Printf("Actual Avg RPS     : %.2f req/sec", actualRPS)
+			log.Printf("Anomalies injected : OOO: %d | Junk: %d", outOfOrderCnt, junkCnt)
+			log.Println("---------------------------------------------------------")
+			log.Printf("Allocated Memory   : %.2f MB", float64(m.Alloc)/1024/1024)
+			log.Printf("Total Allocations  : %.2f MB", float64(m.TotalAlloc)/1024/1024)
+			log.Printf("Active Goroutines  : %d", runtime.NumGoroutine())
+			log.Println("=========================================================")
 			return
 
 		case <-statsTicker.C:
-			// Print stats along with sample position of TRUCK-0001 to show real movement
 			sampleTruck := trucks[0]
 			log.Printf("[STATS] Sent: %d pkts | OOO: %d | Junk: %d | Sample (%s): Lat=%.6f, Long=%.6f, Speed=%.1f km/h",
 				totalSent, outOfOrderCnt, junkCnt, sampleTruck.ID, sampleTruck.Lat, sampleTruck.Long, sampleTruck.Speed)
 
 		case <-ticker.C:
-			for _, truck := range trucks {
+			for i := 0; i < batchSize; i++ {
+				truck := trucks[truckIndex]
+
 				// Update truck movement continuously:
-				// 1 deg latitude  ≈ 111.0 km
-				// 1 deg longitude ≈ 111.0 * cos(lat) ≈ 110.35 km around Jakarta
 				distKm := (truck.Speed / 3600.0) * dtSeconds
 				dLat := (distKm / 111.0) * math.Cos(truck.Heading)
 				dLong := (distKm / 110.35) * math.Sin(truck.Heading)
@@ -124,7 +169,7 @@ func main() {
 				truck.Lat += dLat
 				truck.Long += dLong
 
-				// Speed variation (small acceleration/deceleration)
+				// Speed variation
 				truck.Speed += (rand.Float64() - 0.5) * 2.0
 				if truck.Speed < 20.0 {
 					truck.Speed = 20.0
@@ -132,7 +177,7 @@ func main() {
 					truck.Speed = 100.0
 				}
 
-				// Occasional slight turn (5% chance per interval)
+				// Occasional turn
 				if rand.Float64() < 0.05 {
 					truck.Heading += (rand.Float64() - 0.5) * 0.4
 				}
@@ -156,7 +201,6 @@ func main() {
 					// 2. Out-Of-Order Timestamp Simulation
 					if rand.Intn(100) < *outOfOrderRate {
 						outOfOrderCnt++
-						// Timestamp set 3 to 10 seconds in the past
 						staleOffset := int64(3000 + rand.Intn(7000))
 						nowMs -= staleOffset
 					}
@@ -181,11 +225,12 @@ func main() {
 				n, err := conn.Write(data)
 				if err != nil {
 					log.Printf("UDP Write error: %v", err)
-					continue
+				} else {
+					totalSent++
+					bytesSent += uint64(n)
 				}
 
-				totalSent++
-				bytesSent += uint64(n)
+				truckIndex = (truckIndex + 1) % *numTrucks
 			}
 		}
 	}
