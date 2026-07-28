@@ -20,8 +20,9 @@ This project was built with a strong focus on high throughput, zero-allocation n
 │   ├── engine/       # Main ingress engine application
 │   └── simulator/    # Load generator mimicking IoT device traffic
 ├── internal/
-│   ├── cache/        # Redis client implementation
+│   ├── cache/        # Redis pipelining and cache implementation
 │   ├── config/       # Environment variables loader
+│   ├── domain/       # Core business entities (e.g., TelemetryPayload)
 │   ├── engine/       # Server lifecycle & worker orchestration
 │   ├── handlers/     # Business logic & payload processing
 │   ├── timebuffer/   # Concurrency-safe state validation logic
@@ -38,8 +39,14 @@ This project was built with a strong focus on high throughput, zero-allocation n
    ```
 4. In a separate terminal, start the load simulator to generate test traffic:
    ```bash
+   # Run with default settings
    go run ./cmd/simulator/main.go
+
+   # Or run a targeted load test (e.g., 10,000 RPS for 10 seconds)
+   go run ./cmd/simulator/main.go --rps=10000 --duration=10s --delayed-rate=5 --junk-rate=2
    ```
+
+   The simulator features an advanced test harness that can inject network anomalies (`--delayed-rate` for out-of-order packets and `--junk-rate` for malformed payloads) to stress-test the engine's resilience. It also provides a detailed final report showing actual RPS achieved, memory allocations, and CPU usage.
 
 ## Tech Stack
 - Go (Golang)
