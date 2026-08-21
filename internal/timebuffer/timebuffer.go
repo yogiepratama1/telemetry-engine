@@ -2,7 +2,7 @@ package timebuffer
 
 import (
 	"context"
-	"fmt"
+	"log"
 	"sync"
 	"time"
 
@@ -11,7 +11,7 @@ import (
 
 type TimeBuffer struct {
 	redis *redis.Client
-	mu sync.RWMutex
+	mu sync.Mutex
 	lastSeenMap map[string]int64
 	offlineMargin int64
 	purgeDelay int64
@@ -33,26 +33,22 @@ func NewTimeBuffer(ctx context.Context, r *redis.Client) *TimeBuffer {
 }
 
 func (b *TimeBuffer) IsValid(deviceId string, incomingTimestamp int64) bool {
-	b.mu.RLock()	
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	lastTimestamp, exists := b.lastSeenMap[deviceId]
 
 	if exists && incomingTimestamp < lastTimestamp {
-		b.mu.RUnlock()
 		return false
 	}
 
-	b.mu.RUnlock()
-
-	b.mu.Lock()
 	b.lastSeenMap[deviceId] = incomingTimestamp
-	b.mu.Unlock()
 
 	return true
 }
 
 func (b *TimeBuffer) purgeInactiveDevices(ctx context.Context) {
 	go func() {
-		ticker := time.NewTicker(time.Duration(b.purgeDelay))
+		ticker := time.NewTicker(PURGE_DELAY)
 		defer ticker.Stop()
 
 		for range ticker.C {
@@ -75,7 +71,7 @@ func (b *TimeBuffer) purgeInactiveDevices(ctx context.Context) {
 				b.mu.Unlock()
 	
 				if deletedCount > 0 {
-					fmt.Printf("Purged %d inactive devices from time buffer\n", deletedCount)
+					log.Printf("Purged %d inactive devices from time buffer\n", deletedCount)
 				}
 			}
 		}

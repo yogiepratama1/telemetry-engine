@@ -35,6 +35,22 @@ func main() {
 	junkRate := flag.Int("junk-rate", 2, "Percentage (0-100) of corrupted/junk packets")
 	flag.Parse()
 
+	if *numTrucks <= 0 {
+		log.Fatal("trucks must be greater than 0")
+	}
+	if *targetRPS < 0 {
+		log.Fatal("rps cannot be negative")
+	}
+	if *delayedRate < 0 || *delayedRate > 100 {
+		log.Fatal("delayed-rate must be between 0 and 100")
+	}
+	if *junkRate < 0 || *junkRate > 100 {
+		log.Fatal("junk-rate must be between 0 and 100")
+	}
+
+	// Keep the simulator's send path constrained to one Go scheduler P.
+	runtime.GOMAXPROCS(1)
+
 	log.Printf("=========================================================")
 	log.Printf("Telemetry Simulator Starting")
 	log.Printf("Target Server    : %s", *targetHost)
@@ -91,10 +107,8 @@ func main() {
 	// To achieve target RPS smoothly, we send batches 10 times a second (100ms interval)
 	const ticksPerSecond = 10
 	tickInterval := time.Second / ticksPerSecond
-	batchSize := *targetRPS / ticksPerSecond
-	if batchSize == 0 {
-		batchSize = 1 // Ensure at least 1 packet per tick if RPS is very low
-	}
+	packetsPerTick := float64(*targetRPS) / ticksPerSecond
+	var packetAccumulator float64
 
 	ticker := time.NewTicker(tickInterval)
 	defer ticker.Stop()
@@ -136,12 +150,16 @@ func main() {
 			log.Println("---------------------------------------------------------")
 			log.Printf("Allocated Memory   : %.2f MB", float64(m.Alloc)/1024/1024)
 			log.Printf("Total Allocations  : %.2f MB", float64(m.TotalAlloc)/1024/1024)
-			log.Printf("CPU Cores Used     : 1 (Single-threaded)")
+			log.Printf("Send Loop          : 1 goroutine (GOMAXPROCS=%d)", runtime.GOMAXPROCS(1))
 			log.Println("=========================================================")
 			return
 
 		case <-ticker.C:
-			for i := 0; i < batchSize; i++ {
+			packetAccumulator += packetsPerTick
+			packetsThisTick := int(packetAccumulator)
+			packetAccumulator -= float64(packetsThisTick)
+
+			for i := 0; i < packetsThisTick; i++ {
 				truck := trucks[truckIndex]
 
 				// Update truck movement continuously:

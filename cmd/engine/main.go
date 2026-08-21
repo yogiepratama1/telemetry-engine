@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -28,13 +27,13 @@ func main() {
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGTERM, syscall.SIGINT)
 
-	fmt.Println("UDP server running on " + cfg.AppHost + ":" + cfg.AppPort)
+	log.Println("UDP server running on " + cfg.AppHost + ":" + cfg.AppPort)
 	
 	<-sigChan
-
-	fmt.Println("Shutting down server")
+	srv.Stop()
+	log.Println("Shutting down server")
 
 	cancel()
 
-	fmt.Println("Server shutted down")
+	log.Println("Server has been stopped")
 }

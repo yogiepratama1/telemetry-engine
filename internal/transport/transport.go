@@ -3,7 +3,6 @@ package transport
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log"
 	"net"
 	"sync"
@@ -57,7 +56,7 @@ func (t *UDPTransport) Start(ctx context.Context) error {
 
 	go func() {
 		<-ctx.Done()
-		fmt.Println("Shutting down udp server")
+		log.Println("Shutting down udp server")
 		t.Stop()
 	}()
 
@@ -79,10 +78,20 @@ func (t *UDPTransport) Start(ctx context.Context) error {
 				continue
 			}
 
-			t.IncomingPackets <- Packet{
-				Addr: addr,
-				Data: buff[:n],
-				DataBuffer: buffPtr,
+			packet := Packet{
+					Addr: addr,
+					Data: buff[:n],
+					DataBuffer: buffPtr,
+			}
+			select {
+			case <-ctx.Done():
+				BufferPool.Put(buffPtr)
+				return
+			case t.IncomingPackets <- packet:
+				
+			default:
+				BufferPool.Put(buffPtr)
+				log.Println("IncomingPackets channel is full, dropping packet")
 			}
 		}
 	}()

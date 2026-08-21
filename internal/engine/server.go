@@ -2,6 +2,8 @@ package engine
 
 import (
 	"context"
+	"log"
+	"sync"
 	"telemetry-engine/internal/config"
 	"telemetry-engine/internal/handlers"
 	"telemetry-engine/internal/timebuffer"
@@ -32,19 +34,34 @@ func (s *Server) Start(ctx context.Context) error {
 	if err := s.transport.Start(ctx); err != nil {
 		return err
 	}
-
 	packetHandler := handlers.NewPacketHandler(handlers.PacketDependencies{
 		Redis: s.redis,
 		TimeBuffer: timebuffer.NewTimeBuffer(ctx, s.redis),
 	})
 
+	var wg sync.WaitGroup
 	for i := 1; i <= s.config.WorkerPoolSize; i++ {
+		wg.Add(1)
 		go func() {
-			for packet := range s.transport.IncomingPackets {
-				packetHandler.Handle(ctx, &packet)
+			defer wg.Done()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case packet, ok := <- s.transport.IncomingPackets:
+					if !ok {
+						return
+					}
+					packetHandler.Handle(ctx, &packet)
+				}
 			}
 		}()
 	}
+
+	go func() {
+		wg.Wait()
+		log.Println("Worker stopped gracefully")
+	}()
 
 	return nil
 }

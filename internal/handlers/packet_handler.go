@@ -3,7 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"log"
 	"telemetry-engine/internal/domain"
 	"telemetry-engine/internal/timebuffer"
 	"telemetry-engine/internal/transport"
@@ -35,7 +35,7 @@ func (h *PacketHandler) Handle(ctx context.Context, packet *transport.Packet) {
 
 	err := json.Unmarshal(packet.Data, &telemetryPayload)
 	if err != nil {
-		fmt.Println("Error decoding JSON", err)
+		log.Println("Error decoding JSON", err)
 		return
 	}
 
