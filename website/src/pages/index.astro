@@ -1,0 +1,52 @@
+---
+import Map from '../components/Map.tsx';
+import '../styles/global.css';
+---
+
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<meta name="viewport" content="width=device-width" />
+		<meta name="generator" content={Astro.generator} />
+		<title>Fleet Telemetry Dashboard</title>
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+	</head>
+	<body>
+		<div class="dashboard-container">
+            <aside class="sidebar">
+                <div class="logo-area">
+                    <h1>TELEMETRY<span>.HQ</span></h1>
+                </div>
+                <div class="stats-panel">
+                    <h3>Live Overview</h3>
+                    <div class="stat-card">
+                        <span class="stat-label">Active Engine</span>
+                        <span class="stat-value pulse-green">Online</span>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-label">Data Refresh</span>
+                        <span class="stat-value">1000ms</span>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-label">Network Transport</span>
+                        <span class="stat-value">UDP Ingress</span>
+                    </div>
+                </div>
+            </aside>
+            <main class="main-content">
+                <header class="top-nav">
+                    <h2>Live Fleet Tracking</h2>
+                    <div class="status-indicator">
+                        <div class="dot"></div>
+                        <span>Live Data Stream</span>
+                    </div>
+                </header>
+                <div class="map-wrapper">
+                    <!-- Client:only directive is critical here because react-leaflet requires the window object (browser only) -->
+                    <Map client:only="react" />
+                </div>
+            </main>
+        </div>
+	</body>
+</html>
