@@ -10,11 +10,11 @@ import (
 )
 
 type TimeBuffer struct {
-	redis *redis.Client
-	mu sync.Mutex
-	lastSeenMap map[string]int64
+	redis         *redis.Client
+	mu            sync.Mutex
+	lastSeenMap   map[string]int64
 	offlineMargin int64
-	purgeDelay int64
+	purgeDelay    int64
 }
 
 const OFFLINE_MARGIN = 15 * time.Minute
@@ -22,13 +22,13 @@ const PURGE_DELAY = 5 * time.Minute
 
 func NewTimeBuffer(ctx context.Context, r *redis.Client) *TimeBuffer {
 	b := &TimeBuffer{
-		redis: r,
-		lastSeenMap: make(map[string]int64),
+		redis:         r,
+		lastSeenMap:   make(map[string]int64),
 		offlineMargin: OFFLINE_MARGIN.Milliseconds(),
-		purgeDelay: PURGE_DELAY.Milliseconds(),
+		purgeDelay:    PURGE_DELAY.Milliseconds(),
 	}
 	b.purgeInactiveDevices(ctx)
-	
+
 	return b
 }
 
@@ -60,7 +60,7 @@ func (b *TimeBuffer) purgeInactiveDevices(ctx context.Context) {
 				now := time.Now().UnixMilli()
 				marginMs := b.offlineMargin
 				deletedCount := 0
-	
+
 				for deviceId, lastTimestamp := range b.lastSeenMap {
 					if (now - lastTimestamp) > marginMs {
 						delete(b.lastSeenMap, deviceId)
@@ -69,7 +69,7 @@ func (b *TimeBuffer) purgeInactiveDevices(ctx context.Context) {
 					}
 				}
 				b.mu.Unlock()
-	
+
 				if deletedCount > 0 {
 					log.Printf("Purged %d inactive devices from time buffer\n", deletedCount)
 				}

@@ -13,21 +13,26 @@ import (
 )
 
 type Server struct {
-	config *config.Config
-	transport *transport.UDPTransport
-	redis *redis.Client
+	config    *config.Config
+	transport transport.UDPTransportInterface
+	redis     *redis.Client
 }
 
 type ServerDependencies struct {
-	Redis *redis.Client
+	Redis          *redis.Client
+	WithBufferPool bool
 }
 
 func NewServer(cfg *config.Config, Dependencies ServerDependencies) Server {
 	return Server{
-		config: cfg,
-		transport: transport.NewUDPTransport(cfg.AppHost + ":" + cfg.AppPort),
-		redis: Dependencies.Redis,
+		config:    cfg,
+		transport: transport.NewUDPTransport(cfg.AppHost+":"+cfg.AppPort, Dependencies.WithBufferPool),
+		redis:     Dependencies.Redis,
 	}
+}
+
+func (s *Server) Transport() transport.UDPTransportInterface {
+	return s.transport
 }
 
 func (s *Server) Start(ctx context.Context) error {
@@ -35,7 +40,7 @@ func (s *Server) Start(ctx context.Context) error {
 		return err
 	}
 	packetHandler := handlers.NewPacketHandler(handlers.PacketDependencies{
-		Redis: s.redis,
+		Redis:      s.redis,
 		TimeBuffer: timebuffer.NewTimeBuffer(ctx, s.redis),
 	})
 
@@ -48,7 +53,7 @@ func (s *Server) Start(ctx context.Context) error {
 				select {
 				case <-ctx.Done():
 					return
-				case packet, ok := <- s.transport.IncomingPackets:
+				case packet, ok := <-s.transport.IncomingPackets():
 					if !ok {
 						return
 					}

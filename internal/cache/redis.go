@@ -8,8 +8,8 @@ import (
 
 func NewRedisClient(cfg *config.Config) *redis.Client {
 	return redis.NewClient(&redis.Options{
-		Addr: cfg.RedisHost,
+		Addr:     cfg.RedisHost,
 		Password: cfg.RedisPassword,
-		DB: 0,
+		DB:       0,
 	})
 }

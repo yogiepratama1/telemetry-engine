@@ -9,12 +9,12 @@ import (
 )
 
 type Config struct {
-	AppHost			string
-	AppPort        	string
-	RedisHost       string
-	RedisPassword	string
-	KafkaURL       	string
-	WorkerPoolSize 	int
+	AppHost        string
+	AppPort        string
+	RedisHost      string
+	RedisPassword  string
+	KafkaURL       string
+	WorkerPoolSize int
 }
 
 func LoadConfig() *Config {
@@ -23,10 +23,10 @@ func LoadConfig() *Config {
 	}
 
 	return &Config{
-		AppHost: os.Getenv("APP_HOST"),
+		AppHost:        os.Getenv("APP_HOST"),
 		WorkerPoolSize: 10 * runtime.NumCPU(),
-		AppPort: os.Getenv("APP_PORT"),
-		RedisHost: os.Getenv("REDIS_HOST"),
-		RedisPassword: os.Getenv("REDIS_PASSWORD"),
+		AppPort:        os.Getenv("APP_PORT"),
+		RedisHost:      os.Getenv("REDIS_HOST"),
+		RedisPassword:  os.Getenv("REDIS_PASSWORD"),
 	}
 }

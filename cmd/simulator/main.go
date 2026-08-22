@@ -27,6 +27,7 @@ type TruckState struct {
 }
 
 func main() {
+	// example : go run ./cmd/simulator/main.go --rps=10000 --duration=10s --delayed-rate=5 --junk-rate=2 --withBufferPool=1
 	targetHost := flag.String("target", "127.0.0.1:8080", "Target UDP server address")
 	numTrucks := flag.Int("trucks", 10000, "Number of trucks to simulate")
 	targetRPS := flag.Int("rps", 1000, "Target Requests Per Second")
@@ -114,11 +115,11 @@ func main() {
 	defer ticker.Stop()
 
 	var (
-		totalSent     uint64
-		delayedCnt    uint64
-		junkCnt       uint64
-		bytesSent     uint64
-		truckIndex    int
+		totalSent  uint64
+		delayedCnt uint64
+		junkCnt    uint64
+		bytesSent  uint64
+		truckIndex int
 	)
 
 	startTime := time.Now()

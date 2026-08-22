@@ -12,18 +12,18 @@ import (
 )
 
 type PacketHandler struct {
-	redis *redis.Client
+	redis      *redis.Client
 	timeBuffer *timebuffer.TimeBuffer
 }
 
 type PacketDependencies struct {
-	Redis *redis.Client
+	Redis      *redis.Client
 	TimeBuffer *timebuffer.TimeBuffer
 }
 
 func NewPacketHandler(Dependencies PacketDependencies) *PacketHandler {
 	return &PacketHandler{
-		redis: Dependencies.Redis,
+		redis:      Dependencies.Redis,
 		timeBuffer: Dependencies.TimeBuffer,
 	}
 }
