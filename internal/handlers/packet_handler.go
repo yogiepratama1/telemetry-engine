@@ -40,10 +40,16 @@ func (h *PacketHandler) Handle(ctx context.Context, packet *transport.Packet) {
 	}
 
 	if h.timeBuffer.IsValid(telemetryPayload.DeviceID, telemetryPayload.Timestamp) {
-		h.updateRedisCache(ctx, telemetryPayload, packet)
+		h.updateAndPushState(ctx, telemetryPayload, packet)
 	}
 }
 
-func (h *PacketHandler) updateRedisCache(ctx context.Context, telemetryPayload domain.TelemetryPayload, packetJson *transport.Packet) {
-	h.redis.HSet(ctx, "fleet:latest_states", telemetryPayload.DeviceID, packetJson.Data)
+func (h *PacketHandler) updateAndPushState(ctx context.Context, telemetryPayload domain.TelemetryPayload, packetJson *transport.Packet) {
+	pipe := h.redis.Pipeline()
+	pipe.HSet(ctx, "fleet:latest_states", telemetryPayload.DeviceID, packetJson.Data)
+	pipe.Publish(ctx, "fleet:telemetry_events", packetJson.Data)
+	_, err := pipe.Exec(ctx)
+	if err != nil {
+		log.Printf("error executing pipeline: %s", err.Error())
+	}
 }

@@ -1,43 +1,75 @@
 import type { APIRoute } from 'astro';
 import Redis from 'ioredis';
 
+const redisAddress = import.meta.env.REDIS_HOST || '127.0.0.1:6379';
+const [redisHost, redisPort] = redisAddress.split(':');
 const redis = new Redis({
-  host: process.env.REDIS_HOST || '127.0.0.1',
-  password: process.env.REDIS_PASSWORD || 'secret_redis',
+  host: redisHost,
+  port: Number(redisPort) || 6379,
+  password: import.meta.env.REDIS_PASSWORD || 'secret_redis',
   db: 0,
 });
 
+export const prerender = false;
+
 export const GET: APIRoute = async ({ request }) => {
   const stream = new ReadableStream({
-    start(controller) {
-      const interval = setInterval(async () => {
-        try {
-          const states = await redis.hgetall('fleet:latest_states');
-          
-          // Parse the JSON strings, sort by latest timestamp to drop dead/old trucks, and limit to 100 entries
-          const parsedStates = Object.values(states)
-            .map((stateStr) => JSON.parse(stateStr))
-            .sort((a, b) => b.timestamp - a.timestamp)
-            .slice(0, 100);
-          
-          // SSE format requires data to be prefixed with 'data: ' and end with two newlines.
-          // Stream chunks MUST be Uint8Array in modern fetch/response standards.
-          const encoder = new TextEncoder();
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(parsedStates)}\n\n`));
-        } catch (err) {
-          console.error('Redis fetch error in SSE stream:', err);
-        }
-      }, 1000); // 1000ms polling from Redis to push to client
+    async start(controller) {
+      const subscriber = redis.duplicate();
+      const encoder = new TextEncoder();
+      const states = new Map<string, Record<string, unknown>>();
+      let closed = false;
 
-      // Clean up the interval when the client disconnects
-      request.signal.addEventListener("abort", () => {
-        clearInterval(interval);
+      subscriber.on('error', (err) => {
+        console.error('Redis subscriber error in SSE stream:', err);
+      });
+
+      const sendStates = () => {
+        if (closed) return;
+
+        const latestStates = Array.from(states.values())
+          .sort((a, b) => Number(b.timestamp) - Number(a.timestamp))
+          .slice(0, 100);
+
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(latestStates)}\n\n`));
+      };
+
+      const close = async () => {
+        if (closed) return;
+        closed = true;
+        await subscriber.unsubscribe('fleet:telemetry_events').catch(() => undefined);
+        await subscriber.quit().catch(() => undefined);
         try {
           controller.close();
-        } catch (e) {
-          // Ignore error if stream is already closed by the system
+        } catch {
+          // Ignore errors if the stream is already closed.
         }
-      });
+      };
+
+      request.signal.addEventListener('abort', close, { once: true });
+
+      try {
+        const initialStates = await redis.hgetall('fleet:latest_states');
+        for (const stateString of Object.values(initialStates)) {
+          const state = JSON.parse(stateString) as Record<string, unknown>;
+          states.set(String(state.device_id), state);
+        }
+        sendStates();
+
+        subscriber.on('message', (_channel, message) => {
+          try {
+            const state = JSON.parse(message) as Record<string, unknown>;
+            states.set(String(state.device_id), state);
+            sendStates();
+          } catch (err) {
+            console.error('Invalid telemetry event in Redis Pub/Sub:', err);
+          }
+        });
+        await subscriber.subscribe('fleet:telemetry_events');
+      } catch (err) {
+        console.error('Redis Pub/Sub error in SSE stream:', err);
+        await close();
+      }
     }
   });
 
